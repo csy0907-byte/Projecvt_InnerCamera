@@ -18,7 +18,7 @@
     <DebugSymbols>true</DebugSymbols>
     <DebugType>full</DebugType>
     <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
+    <OutputPath>..\..\..\PMC_U_TubeInspection\</OutputPath>
     <DefineConstants>DEBUG;TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
@@ -49,6 +49,10 @@
     <Compile Include="CamDevice\CamDevice.cs" />
     <Compile Include="CamDevice\Capture.cs" />
     <Compile Include="CamDevice\SaveImage.cs" />
+    <Compile Include="CamDevice\UvcMonitor.cs" />
+    <Compile Include="CamDevice\UvcMonitorForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>
     </Compile>

@@ -35,7 +35,8 @@
             this.label1 = new System.Windows.Forms.Label();
             this.label2 = new System.Windows.Forms.Label();
             this.lst_Device = new System.Windows.Forms.ListBox();
-            this.button1 = new System.Windows.Forms.Button();
+            this.btn_LightTurn = new System.Windows.Forms.Button();
+            this.btn_UsbMonitor = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)(this.Pic_Image)).BeginInit();
             this.SuspendLayout();
             // 
@@ -91,7 +92,7 @@
             // label2
             // 
             this.label2.Font = new System.Drawing.Font("微軟正黑體", 14F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(136)));
-            this.label2.Location = new System.Drawing.Point(705, 9);
+            this.label2.Location = new System.Drawing.Point(688, 9);
             this.label2.Name = "label2";
             this.label2.Size = new System.Drawing.Size(154, 53);
             this.label2.TabIndex = 5;
@@ -102,27 +103,40 @@
             // 
             this.lst_Device.FormattingEnabled = true;
             this.lst_Device.ItemHeight = 18;
-            this.lst_Device.Location = new System.Drawing.Point(711, 65);
+            this.lst_Device.Location = new System.Drawing.Point(694, 65);
             this.lst_Device.Name = "lst_Device";
-            this.lst_Device.Size = new System.Drawing.Size(328, 454);
+            this.lst_Device.Size = new System.Drawing.Size(328, 148);
             this.lst_Device.TabIndex = 6;
             // 
-            // button1
+            // btn_LightTurn
             // 
-            this.button1.Font = new System.Drawing.Font("微軟正黑體", 16F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(136)));
-            this.button1.Location = new System.Drawing.Point(52, 608);
-            this.button1.Name = "button1";
-            this.button1.Size = new System.Drawing.Size(185, 88);
-            this.button1.TabIndex = 7;
-            this.button1.Text = "光源開啟";
-            this.button1.UseVisualStyleBackColor = true;
+            this.btn_LightTurn.Font = new System.Drawing.Font("微軟正黑體", 16F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(136)));
+            this.btn_LightTurn.Location = new System.Drawing.Point(52, 608);
+            this.btn_LightTurn.Name = "btn_LightTurn";
+            this.btn_LightTurn.Size = new System.Drawing.Size(185, 88);
+            this.btn_LightTurn.TabIndex = 7;
+            this.btn_LightTurn.Text = "光源開啟";
+            this.btn_LightTurn.UseVisualStyleBackColor = true;
+            this.btn_LightTurn.Click += new System.EventHandler(this.btn_LightTurn_Click);
+            // 
+            // btn_UsbMonitor
+            // 
+            this.btn_UsbMonitor.Font = this.btn_LightTurn.Font;
+            this.btn_UsbMonitor.Location = new System.Drawing.Point(261, 608);
+            this.btn_UsbMonitor.Name = "btn_UsbMonitor";
+            this.btn_UsbMonitor.Size = new System.Drawing.Size(185, 88);
+            this.btn_UsbMonitor.TabIndex = 8;
+            this.btn_UsbMonitor.Text = "USB 監測";
+            this.btn_UsbMonitor.UseVisualStyleBackColor = true;
+            this.btn_UsbMonitor.Click += new System.EventHandler(this.btn_UsbMonitor_Click);
             // 
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(9F, 18F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(1233, 720);
-            this.Controls.Add(this.button1);
+            this.ClientSize = new System.Drawing.Size(1319, 815);
+            this.Controls.Add(this.btn_UsbMonitor);
+            this.Controls.Add(this.btn_LightTurn);
             this.Controls.Add(this.label2);
             this.Controls.Add(this.label1);
             this.Controls.Add(this.btn_Save);
@@ -146,7 +160,8 @@
         private System.Windows.Forms.Label label1;
         private System.Windows.Forms.Label label2;
         private System.Windows.Forms.ListBox lst_Device;
-        private System.Windows.Forms.Button button1;
+        private System.Windows.Forms.Button btn_LightTurn;
+        private System.Windows.Forms.Button btn_UsbMonitor;
     }
 }
 

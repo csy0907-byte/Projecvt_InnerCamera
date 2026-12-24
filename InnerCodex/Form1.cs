@@ -12,6 +12,7 @@ namespace InnerCodex
             btn_GrabStart.Click += btn_GrabStart_Click;
             btn_GrabEnd.Click += btn_GrabEnd_Click;
             btn_Save.Click += btn_Save_Click;
+            btn_UsbMonitor.Click += OpenUsbMonitor;
             preview.Tick += PreviewTick;
             Disposed += delegate
             {
@@ -121,6 +122,26 @@ namespace InnerCodex
             SetCaptureState(false);
         }
 
+        private UvcMonitorForm monitorWindow;
+
+        private void OpenUsbMonitor(object sender, EventArgs e)
+        {
+            if (monitorWindow != null && !monitorWindow.IsDisposed)
+            {
+                monitorWindow.WindowState = FormWindowState.Normal;
+                monitorWindow.Activate();
+                return;
+            }
+            var camera = lst_Device.SelectedItem as CamDevice;
+            if (camera == null || !UvcMonitor.Matches(camera.MonikerId))
+            {
+                MessageBox.Show(this, "請先選擇 X600 PLUS（Videoscope-V8 HD）。");
+                return;
+            }
+            monitorWindow = new UvcMonitorForm(camera);
+            monitorWindow.Show(this);
+        }
+
         private bool saving;
         private bool closeAfterSave;
 
@@ -158,6 +179,16 @@ namespace InnerCodex
                 e.Cancel = true;
                 Enabled = false;
             }
+        }
+
+        private void btn_UsbMonitor_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void btn_LightTurn_Click(object sender, EventArgs e)
+        {
+
         }
     }
 }
