@@ -5,6 +5,7 @@ using System.Runtime.InteropServices.ComTypes;
 
 namespace InnerCodex
 {
+    // 同一個 CamDevice 類別分成三份檔案。本檔列舉裝置，Capture.cs 處理取像，SaveImage.cs 處理 PNG 儲存。
     internal sealed partial class CamDevice
     {
         public string Name { get; private set; }
@@ -27,6 +28,7 @@ namespace InnerCodex
             }
         }
 
+        // ListBox 顯示名稱，但選取項目仍是完整的 CamDevice 物件。
         public override string ToString()
         {
             return Name;
@@ -74,6 +76,7 @@ namespace InnerCodex
             }
         }
 
+        // 從 DirectShow 的屬性集合讀取 FriendlyName，單一裝置讀取失敗時仍可繼續列舉其他相機。
         private static string ReadCameraName(IMoniker camera)
         {
             Guid id = typeof(IPropertyBag).GUID;

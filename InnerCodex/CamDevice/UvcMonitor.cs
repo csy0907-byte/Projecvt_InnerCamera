@@ -16,6 +16,7 @@ namespace InnerCodex
         private readonly int node;
         private readonly bool[] readable = new bool[Count];
 
+        // 比對實機 USB VID 與 PID，避免把內視鏡的查詢送給其他攝影機。
         internal static bool Matches(string id)
         {
             return id != null && id.IndexOf("vid_2aad&pid_6362", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -28,6 +29,7 @@ namespace InnerCodex
             try
             {
                 control = (IKsControl)filter;
+                // 依驅動程式回報的拓撲搜尋擴充單元。Windows 節點編號與 USB 描述中的單元編號可能不同。
                 var topology = (ITopology)filter;
                 int count;
                 topology.NumNodes(out count);
@@ -41,6 +43,7 @@ namespace InnerCodex
                     for (int i = 0; i < Count; i++)
                     {
                         int bytes;
+                        // 控制項編號從 1 開始，陣列索引從 0 開始。支援讀取不代表已知道各欄位的硬體用途。
                         int hr = Query(i + 1, BasicSupport, flags, out bytes);
                         readable[i] = hr == 0 && bytes == 4 && (flags[0] & Get) != 0;
                         found |= readable[i];
@@ -60,6 +63,7 @@ namespace InnerCodex
                 data, data.Length, out bytes);
         }
 
+        // 每輪依序讀取原始值，以十六進位字串呈現。以驚嘆號開頭的結果表示讀取異常，不能當作有效數值。
         internal string[] Read(CancellationToken token)
         {
             var values = new string[Count];

@@ -20,6 +20,7 @@ namespace InnerCodex
             return Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(clsid), true));
         }
 
+        // 建立 DirectShow 取像流程。攝影機輸出經 Sample Grabber 轉交程式，最後由 Null Renderer 接收，不另開播放視窗。
         public void Start()
         {
             if (graph != null) return;
@@ -62,6 +63,7 @@ namespace InnerCodex
                     Marshal.FreeCoTaskMem(actual.data);
                     if (actual.unknown != IntPtr.Zero) Marshal.Release(actual.unknown);
                 }
+                // 模式 1 使用 BufferCB 接收像素緩衝區，模式 0 才會呼叫 SampleCB。
                 grabber.SetCallback(receiver, 1);
                 ((IControl)graph).Run();
             }
@@ -77,6 +79,7 @@ namespace InnerCodex
             return receiver == null ? null : receiver.TakeFrame();
         }
 
+        // 先停止串流並解除回呼，再逐一釋放 COM 介面，讓下次取像可以重新開啟裝置。
         public void Stop()
         {
             if (graph == null) return;
@@ -116,13 +119,16 @@ namespace InnerCodex
             {
                 width = w;
                 height = Math.Abs(h);
+                // RGB 點陣圖高度為正時，來源第一列在畫面底部；複製到預覽圖時需反轉列順序。
                 bottomUp = h > 0;
+                // RGB24 每個像素佔 3 個位元組，每列長度需向上補齊為 4 的倍數。
                 stride = checked((width * 3 + 3) & ~3);
                 pixels = new byte[checked(stride * height)];
             }
 
             public int SampleCB(double time, IntPtr sample) { return 0; }
 
+            // 來源指標只在回呼期間有效。離開前複製至自有緩衝區，並以同一把鎖避免預覽讀到半張影像。
             public int BufferCB(double time, IntPtr data, int length)
             {
                 if (length < pixels.Length || data == IntPtr.Zero) return 0;
@@ -138,6 +144,7 @@ namespace InnerCodex
             {
                 lock (pixels)
                 {
+                    // 同一幀只交付一次。沒有新資料時回傳 null，主表單據此判斷影像是否逾時。
                     if (!ready) return null;
                     ready = false;
                     var image = new Bitmap(width, height, PixelFormat.Format24bppRgb);

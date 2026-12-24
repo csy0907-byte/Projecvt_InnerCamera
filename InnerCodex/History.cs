@@ -10,7 +10,9 @@ namespace InnerCodex
     public partial class History : Form
     {
         private const string Legacy = "舊版影像";
+        // 順序對應 LoadFrom 的層級：0 年月、1 日期、2 小時、3 檔案。第 4 層只更新預覽。
         private readonly ListBox[] lists;
+        // 重建清單時會連帶觸發選取事件，這個旗標可避免重複載入。
         private bool updating;
         private string currentFile;
 
@@ -42,6 +44,7 @@ namespace InnerCodex
             LoadFrom(0);
         }
 
+        // 主畫面存圖後，依實際路徑選到新檔。自訂檔名或前置 A 可能改變排序，不能只選第一筆。
         internal void RefreshHistory(string savedPath)
         {
             LoadFrom(0, Path.GetFileName(savedPath), 0, savedPath);
@@ -52,6 +55,7 @@ namespace InnerCodex
             UpdateItemHeight((ListBox)sender);
         }
 
+        // 只接受符合日期格式且屬於上一層的目錄，例如 2026-12 下的 2026-12-26。
         private static bool IsFolder(string name, int level, string parent)
         {
             string[] formats = { "yyyy-MM", "yyyy-MM-dd", "yyyy-MM-dd-HH" };
@@ -62,6 +66,7 @@ namespace InnerCodex
         }
 
         // 每次只讀取目前選擇的下一層，不掃描整個影像庫。
+        // start 指定從哪一層重建。改名後優先選 preferredFile，刪除後改用 fallback 索引。
         private void LoadFrom(int start, string preferredFile = null, int fallback = 0, string savedPath = null)
         {
             updating = true;
@@ -71,6 +76,7 @@ namespace InnerCodex
                 ShowPhoto(null);
                 string path = CamDevice.ImageRoot;
                 if (!Directory.Exists(path)) return;
+                // 舊版 PNG 直接放在 Images 根目錄，選取「舊版影像」時跳過日期及小時清單。
                 bool legacy = start > 0 && lst_Month.Text == Legacy;
                 string parent = "";
                 for (int i = 0; i < lists.Length; i++)
@@ -121,6 +127,7 @@ namespace InnerCodex
             finally { updating = false; }
         }
 
+        // 先釋放舊預覽並更新操作按鈕。傳入 null 表示沒有可顯示的檔案。
         private void ShowPhoto(string path)
         {
             currentFile = path;
@@ -143,6 +150,7 @@ namespace InnerCodex
             }
         }
 
+        // 先記下待刪除的完整路徑。確認期間若選取已改變，就取消操作，避免刪到另一張圖。
         private void btn_Delete_Click(object sender, EventArgs e)
         {
             string path = currentFile;
@@ -159,6 +167,7 @@ namespace InnerCodex
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "刪除失敗"); }
         }
 
+        // 要求 Windows 將影像移到資源回收筒，再從原索引選取相鄰檔案。
         private void RecyclePhoto(string path, int index)
         {
             Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
@@ -168,6 +177,7 @@ namespace InnerCodex
             LoadFrom(3, null, index);
         }
 
+        // 輸入時允許省略 .png，實際改名時沿用原檔的副檔名。
         private void btn_Rename_Click(object sender, EventArgs e)
         {
             string path = currentFile;
@@ -181,6 +191,7 @@ namespace InnerCodex
             ChangeName(input);
         }
 
+        // 以檔名最前面的單一大寫 A 當作標記。手動命名時原本就以 A 開頭的檔案也會視為已標記。
         private void btn_QuickNote_Click(object sender, EventArgs e)
         {
             if (currentFile == null) return;
@@ -188,6 +199,7 @@ namespace InnerCodex
             ChangeName(stem.StartsWith("A", StringComparison.Ordinal) ? stem.Substring(1) : "A" + stem);
         }
 
+        // 修改檔名與快速備註共用此方法。只允許在原目錄內改名，遇到同名檔案不覆蓋。
         private void ChangeName(string stem)
         {
             if (String.IsNullOrWhiteSpace(stem) || stem.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
@@ -214,6 +226,7 @@ namespace InnerCodex
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "修改檔名失敗"); }
         }
 
+        // 清單由程式自行繪製圖示及文字。文字使用各 ListBox 的 Font，方便在設計工具調整。
         private void DrawEntry(object sender, DrawItemEventArgs e)
         {
             var list = (ListBox)sender;

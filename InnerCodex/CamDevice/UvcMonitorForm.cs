@@ -89,12 +89,14 @@ namespace InnerCodex
             export.Enabled = history.Count > 0;
         }
 
+        // 通知背景工作停止，讓讀取流程自行結束並釋放裝置後再關閉視窗。
         private void RequestStop()
         {
             session.Cancel();
             UpdateButtons();
         }
 
+        // 背景執行緒依序讀取控制項，再交由表單執行緒更新畫面。每輪結束後等待 500 毫秒，可提前取消。
         private async void StartMonitoring()
         {
             if (session != null || closing) return;
@@ -130,6 +132,7 @@ namespace InnerCodex
             }
         }
 
+        // reference 用於比對基準，previous 用於計算前後兩次讀值的變化次數。回到基準仍保留變化紀錄。
         private void ApplySample(string[] values, DateTime now)
         {
             int valid = 0, different = 0;
@@ -168,6 +171,7 @@ namespace InnerCodex
                     row.DefaultCellStyle.BackColor = !comparable ? Color.MistyRose : differs ?
                         Color.PeachPuff : changes[i] > 0 ? Color.Honeydew : Color.White;
                 }
+                // 重設基準或手動標記時記錄全部控制項。平時只記錄有變動的項目，最多保留最近 50,000 筆。
                 if (reset || changed || pending != null)
                 {
                     if (history.Count >= 50000) { history.Dequeue(); truncated = true; }
@@ -184,6 +188,7 @@ namespace InnerCodex
             UpdateButtons();
         }
 
+        // 匯出目前記憶體內的監測紀錄，以含 BOM 的 UTF-8 儲存，方便 Excel 顯示中文。
         private void Export(object sender, EventArgs e)
         {
             using (var dialog = new SaveFileDialog { Filter = "CSV 檔案|*.csv",

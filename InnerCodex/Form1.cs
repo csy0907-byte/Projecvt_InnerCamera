@@ -1,29 +1,34 @@
 ﻿using System;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 
 namespace InnerCodex
 {
     public partial class Form1 : Form
     {
+        // 主畫面的事件由 Form1.Designer.cs 綁定。在設計畫面雙擊按鈕即可開啟對應的 Click 方法。
         public Form1()
         {
             InitializeComponent();
-            lbl_SaveStatus.Text = "影像目錄　" + CamDevice.ImageRoot;
+            lbl_SaveStatus.Text = "影像目錄　" + DisplayPath(CamDevice.ImageRoot);
             foreach (var button in new[] { btn_GrabStart, btn_GrabEnd, btn_Save, btn_UsbMonitor, btn_LightTurn })
                 StyleButton(button);
         }
 
+        // 手動重新列舉攝影機，與 USB 插拔後的自動更新共用同一套流程。
         private void btn_Refresh_Click(object sender, EventArgs e)
         {
             RefreshCameraList();
         }
 
+        // 等插拔通知穩定後再查詢。RefreshCameraList 會先停止計時器，避免持續輪詢。
         private void deviceChange_Tick(object sender, EventArgs e)
         {
             RefreshCameraList();
         }
 
+        // 存圖完成後只提示一次。保留檔名與路徑，讓使用者仍可確認上一張存在哪裡。
         private void saveFlash_Tick(object sender, EventArgs e)
         {
             saveFlash.Stop();
@@ -31,6 +36,7 @@ namespace InnerCodex
             lbl_SaveStatus.ForeColor = Color.FromArgb(28, 48, 68);
         }
 
+        // 即使外部直接呼叫 Dispose，也要歸還相機並釋放最後顯示的影像。
         private void Form1_Disposed(object sender, EventArgs e)
         {
             loaded = false;
@@ -43,6 +49,7 @@ namespace InnerCodex
             StyleButton((Button)sender);
         }
 
+        // 開始取像是主要操作。按鈕停用時一律改用灰色，避免誤判為可操作。
         private void StyleButton(Button button)
         {
             bool primary = button == btn_GrabStart;
@@ -54,6 +61,7 @@ namespace InnerCodex
                 primary ? button.BackColor : Color.FromArgb(175, 192, 206);
         }
 
+        // 保留上次選取的裝置識別碼，USB 拔除後仍用它辨識重新接上的相機。
         private string preferredId;
         private bool refreshing;
         private bool loaded;
@@ -92,17 +100,20 @@ namespace InnerCodex
             }
         }
 
+        // 依裝置識別碼恢復選取，避免 USB 插拔改變清單順序後開錯鏡頭。
         private void ApplyDevices(CamDevice[] cameras)
         {
             int index = Array.FindIndex(cameras, c => !String.IsNullOrEmpty(c.MonikerId) &&
                 String.Equals(c.MonikerId, preferredId, StringComparison.OrdinalIgnoreCase));
             if (index < 0 && activeCamera != null) StopPreview();
+            // 只有第一次選擇才自動優先選用 X600 PLUS。原相機離線時不自動切到筆電鏡頭。
             if (index < 0 && preferredId == null)
             {
                 index = Array.FindIndex(cameras, c => UvcMonitor.Matches(c.MonikerId));
                 if (index < 0) index = Array.FindIndex(cameras, c => !String.IsNullOrEmpty(c.MonikerId));
             }
 
+            // 清空與重建清單也會觸發選取事件，暫時忽略以免覆寫原本的識別碼。
             refreshing = true;
             lst_Device.BeginUpdate();
             try
@@ -135,6 +146,7 @@ namespace InnerCodex
                     (lbl_StatusLight.Height - diameter) / 2, diameter, diameter);
         }
 
+        // 燈號、提示文字及按鈕可用狀態統一在這裡更新。紅燈優先表示離線或錯誤，黃燈表示取像中，綠燈表示待命。
         private void UpdateDeviceStatus()
         {
             var selected = lst_Device.SelectedItem as CamDevice;
@@ -171,6 +183,7 @@ namespace InnerCodex
         private readonly System.Diagnostics.Stopwatch lastFrame = new System.Diagnostics.Stopwatch();
         private CamDevice activeCamera;
 
+        // 開啟所選攝影機並啟動預覽。若啟動失敗，透過 StopPreview 釋放已取得的資源。
         private void btn_GrabStart_Click(object sender, EventArgs e)
         {
             var selected = lst_Device.SelectedItem as CamDevice;
@@ -194,6 +207,7 @@ namespace InnerCodex
             }
         }
 
+        // 在表單執行緒取走最新一幀。兩次更新之間沒有新影像時，保留目前畫面。
         private void preview_Tick(object sender, EventArgs e)
         {
             if (activeCamera == null) return;
@@ -203,6 +217,7 @@ namespace InnerCodex
                 ReplaceImage(image);
                 lastFrame.Restart();
             }
+            // 持續 8 秒沒有影像才視為逾時，重新列舉以區分裝置離線與影像中斷。
             else if (lastFrame.Elapsed.TotalSeconds > 8)
             {
                 StopPreview();
@@ -215,6 +230,7 @@ namespace InnerCodex
             }
         }
 
+        // PictureBox 不會自動釋放被換下的影像。先換圖，再釋放舊圖，避免連續預覽耗盡記憶體。
         private void ReplaceImage(System.Drawing.Image image)
         {
             var old = Pic_Image.Image;
@@ -224,6 +240,7 @@ namespace InnerCodex
             if (old != null) old.Dispose();
         }
 
+        // 停止取像但保留最後一幀，使用者仍可按「儲存影像」。
         private void btn_GrabEnd_Click(object sender, EventArgs e)
         {
             StopPreview();
@@ -240,6 +257,7 @@ namespace InnerCodex
 
         private UvcMonitorForm monitorWindow;
 
+        // 同一時間只開啟一個 USB 監測視窗，僅接受符合 X600 PLUS 識別碼的裝置。
         private void btn_UsbMonitor_Click(object sender, EventArgs e)
         {
             if (monitorWindow != null && !monitorWindow.IsDisposed)
@@ -260,6 +278,7 @@ namespace InnerCodex
 
         private History historyWindow;
 
+        // 首次開啟歷史查詢，之後再次點擊就更新清單並將既有視窗帶到前方。
         private void btn_History_Click(object sender, EventArgs e)
         {
             if (historyWindow == null || historyWindow.IsDisposed)
@@ -274,9 +293,54 @@ namespace InnerCodex
             historyWindow.Activate();
         }
 
+        // 僅縮短主畫面顯示的路徑，存檔與歷史查詢仍使用完整路徑。
+        private static string DisplayPath(string path)
+        {
+            string root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            return path.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+                ? Path.Combine(".", path.Substring(root.Length))
+                : path;
+        }
+
+        private bool spaceHeld;
+
+        // 表單先接收空白鍵，避免觸發目前有焦點的按鈕（例如停止取像）。
+        private void Form1_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Space || e.Modifiers != Keys.None) return;
+            e.Handled = true;
+            if (spaceHeld) return;
+            spaceHeld = true;
+
+            // 每次按下只存一張。沿用儲存按鈕的檔名規則、閃爍提示及歷史更新。
+            if (activeCamera != null && preview.Enabled && Pic_Image.Image != null && !saving)
+                btn_Save.PerformClick();
+        }
+
+        private void Form1_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            // 只攔截字元，保留 KeyUp，才能在放開按鍵後再次取像。
+            if (e.KeyChar == ' ' && spaceHeld) e.Handled = true;
+        }
+
+        private void Form1_KeyUp(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Space || !spaceHeld) return;
+            spaceHeld = false;
+            e.Handled = true;
+        }
+
+        private void Form1_Deactivate(object sender, EventArgs e)
+        {
+            // 切換到其他視窗後可能收不到放鍵事件。
+            spaceHeld = false;
+        }
+
         private bool saving;
         private bool closeAfterSave;
 
+        // 儲存按下按鈕當下的原始畫格。寫檔期間停用按鈕，避免重複送出。
         private async void btn_Save_Click_1(object sender, EventArgs e)
         {
             if (saving || Pic_Image.Image == null) return;
@@ -284,9 +348,10 @@ namespace InnerCodex
             btn_Save.Enabled = false;
             try
             {
+                // 檔名與年月、日期、小時目錄由 CamDevice/SaveImage.cs 決定。成功寫入後才閃示檔名並更新歷史清單。
                 string path = await CamDevice.SavePngAsync(Pic_Image.Image);
                 saveFlash.Stop();
-                lbl_SaveStatus.Text = "已儲存　" + System.IO.Path.GetFileName(path) + "　　" + System.IO.Path.GetDirectoryName(path);
+                lbl_SaveStatus.Text = "已儲存　" + Path.GetFileName(path) + "　　" + DisplayPath(Path.GetDirectoryName(path));
                 lbl_SaveStatus.BackColor = Color.FromArgb(255, 225, 99);
                 lbl_SaveStatus.ForeColor = Color.Black;
                 saveFlash.Start();
@@ -306,6 +371,7 @@ namespace InnerCodex
             }
         }
 
+        // 關閉時若仍在寫入 PNG，先取消這次關閉，等存圖事件的 finally 再呼叫 Close。
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e);
