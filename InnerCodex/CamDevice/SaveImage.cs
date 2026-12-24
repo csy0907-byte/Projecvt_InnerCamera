@@ -9,12 +9,20 @@ namespace InnerCodex
 {
     internal sealed partial class CamDevice
     {
+        internal static readonly string ImageRoot =
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images");
+
         public static Task<string> SavePngAsync(Image image)
         {
-            if (image == null) throw new ArgumentNullException("image");
-            string prefix = DateTime.Now.ToString("yyyyMMdd_", CultureInfo.InvariantCulture);
-            string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images");
+            return SavePngAsync(image, DateTime.Now);
+        }
 
+        internal static Task<string> SavePngAsync(Image image, DateTime capturedAt)
+        {
+            if (image == null) throw new ArgumentNullException("image");
+            string timestamp = capturedAt.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture);
+            string folder = Path.Combine(ImageRoot, timestamp.Substring(0, 7),
+                timestamp.Substring(0, 10), timestamp.Substring(0, 13));
             // 在 UI 執行緒複製原始畫格，避免預覽更新時釋放正在編碼的影像。
             var snapshot = (Image)image.Clone();
             return Task.Run(() =>
@@ -22,15 +30,7 @@ namespace InnerCodex
                 using (snapshot)
                 {
                     Directory.CreateDirectory(folder);
-                    int highest = 0;
-                    foreach (string path in Directory.EnumerateFiles(folder, prefix + "*.png"))
-                    {
-                        int number;
-                        string suffix = Path.GetFileNameWithoutExtension(path).Substring(prefix.Length);
-                        if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out number))
-                            highest = Math.Max(highest, number);
-                    }
-
+                    int sequence = 0;
                     // 完整寫入後才改名。另一個程式若搶先使用同號，就接續下一號。
                     string temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
                     try
@@ -38,15 +38,15 @@ namespace InnerCodex
                         snapshot.Save(temp, ImageFormat.Png);
                         while (true)
                         {
-                            highest = checked(highest + 1);
-                            string file = prefix + highest.ToString("D4", CultureInfo.InvariantCulture) + ".png";
+                            string suffix = sequence == 0 ? "" : "_" + sequence.ToString("D3", CultureInfo.InvariantCulture);
+                            string file = timestamp + suffix + ".png";
                             string target = Path.Combine(folder, file);
                             try
                             {
                                 File.Move(temp, target);
                                 return target;
                             }
-                            catch (IOException) when (File.Exists(target)) { }
+                            catch (IOException) when (File.Exists(target)) { sequence++; }
                         }
                     }
                     finally
