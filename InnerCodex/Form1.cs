@@ -40,7 +40,7 @@ namespace InnerCodex
         private void Form1_Disposed(object sender, EventArgs e)
         {
             loaded = false;
-            if (activeCamera != null) activeCamera.Dispose();
+            if (session != null) session.RequestStop();
             if (Pic_Image.Image != null) Pic_Image.Image.Dispose();
         }
 
@@ -154,9 +154,9 @@ namespace InnerCodex
             bool available = selected != null && !String.IsNullOrEmpty(selected.MonikerId);
             bool warning = !available || deviceError != null;
             lst_Device.Enabled = !running && lst_Device.Items.Count > 0;
-            btn_GrabStart.Enabled = !running && available;
+            btn_GrabStart.Enabled = session == null && available;
             btn_GrabEnd.Enabled = running;
-            btn_UsbMonitor.Enabled = available && UvcMonitor.Matches(selected.MonikerId);
+            btn_UsbMonitor.Enabled = (!running || Pic_Image.Image != null) && available && UvcMonitor.Matches(selected.MonikerId);
             lbl_DeviceStatus.Text = warning ? (deviceError != null ? "裝置異常" :
                 lst_Device.Items.Count == 0 ? "沒有裝置" : "未連接") : running ? "使用中" : "待命";
             statusColor = warning ? Color.FromArgb(255, 76, 83) :
@@ -169,6 +169,17 @@ namespace InnerCodex
             else
                 lbl_DeviceHint.Text = selected.Name + Environment.NewLine +
                     (running ? "正在取像" : "已選取，可開始取像");
+            if (running && !warning && Pic_Image.Image == null)
+            {
+                lbl_DeviceStatus.Text = "連線中";
+                lbl_DeviceHint.Text = selected.Name + Environment.NewLine + "等待第一張影像…";
+            }
+            if (!running && session != null && !warning)
+            {
+                lbl_DeviceStatus.Text = "停止中";
+                lbl_DeviceHint.Text = "等待相機釋放…";
+                statusColor = Color.Gold;
+            }
             UpdateImageInfo();
         }
 
@@ -183,50 +194,62 @@ namespace InnerCodex
         private readonly System.Diagnostics.Stopwatch lastFrame = new System.Diagnostics.Stopwatch();
         private CamDevice activeCamera;
 
-        // 開啟所選攝影機並啟動預覽。若啟動失敗，透過 StopPreview 釋放已取得的資源。
+        private CaptureSession session;
+
+        // 先啟動計時，再由背景執行緒開啟相機。驅動程式等待期間仍能操作主畫面。
         private void btn_GrabStart_Click(object sender, EventArgs e)
         {
             var selected = lst_Device.SelectedItem as CamDevice;
-            if (selected == null || activeCamera != null) return;
-            try
-            {
-                activeCamera = selected;
-                deviceError = null;
-                UpdateDeviceStatus();
-                ReplaceImage(null);
-                selected.Start();
-                lastFrame.Restart();
-                preview.Start();
-            }
-            catch (Exception ex)
-            {
-                StopPreview();
-                deviceError = "啟動失敗，請檢查連線或其他程式是否占用攝影機。";
-                UpdateDeviceStatus();
-                MessageBox.Show(this, "無法啟動攝影機，請確認裝置已連接且未被占用。\n" + ex.Message);
-            }
+            if (selected == null || session != null) return;
+            deviceError = null;
+            ReplaceImage(null);
+            lastFrame.Restart();
+            session = new CaptureSession(selected);
+            activeCamera = selected;
+            preview.Start();
+            UpdateDeviceStatus();
         }
 
-        // 在表單執行緒取走最新一幀。兩次更新之間沒有新影像時，保留目前畫面。
         private void preview_Tick(object sender, EventArgs e)
         {
-            if (activeCamera == null) return;
-            var image = activeCamera.TakeFrame();
-            if (image != null)
+            if (session == null) return;
+            if (session.Finished)
             {
-                ReplaceImage(image);
-                lastFrame.Restart();
+                if (activeCamera != null) deviceError = session.Error ?? "攝影機已停止。";
+                session = null;
+                activeCamera = null;
+                preview.Stop();
+                lastFrame.Reset();
+                UpdateDeviceStatus();
+                return;
             }
-            // 持續 8 秒沒有影像才視為逾時，重新列舉以區分裝置離線與影像中斷。
-            else if (lastFrame.Elapsed.TotalSeconds > 8)
+            if (activeCamera == null)
             {
-                StopPreview();
-                RefreshCameraList();
-                if (lst_Device.SelectedItem != null)
+                if (lastFrame.Elapsed.TotalSeconds > 5 && deviceError == null)
                 {
-                    deviceError = "超過 8 秒未收到影像，請檢查連線後再試。";
+                    deviceError = "驅動程式尚未釋放相機，請重新插拔 USB。";
                     UpdateDeviceStatus();
                 }
+                return;
+            }
+
+            var image = session.TakeFrame();
+            if (image != null)
+            {
+                bool first = Pic_Image.Image == null;
+                ReplaceImage(image);
+                lastFrame.Restart();
+                if (first) UpdateDeviceStatus();
+                return;
+            }
+
+            // 首次連線包含兩次各 5 秒的等待及格式協商。逾時後不與卡住的驅動程式重複連線。
+            bool connecting = Pic_Image.Image == null;
+            if (lastFrame.Elapsed.TotalSeconds > (connecting ? 15 : 8))
+            {
+                deviceError = (connecting ? "連線逾時：" + session.Stage : "8 秒未收到影像") +
+                    "。請檢查 USB 連線。";
+                StopPreview();
             }
         }
 
@@ -248,9 +271,11 @@ namespace InnerCodex
 
         private void StopPreview()
         {
-            preview.Stop();
-            lastFrame.Reset();
-            if (activeCamera != null) activeCamera.Stop();
+            if (session != null)
+            {
+                session.RequestStop();
+                lastFrame.Restart();
+            }
             activeCamera = null;
             UpdateDeviceStatus();
         }

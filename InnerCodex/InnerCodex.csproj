@@ -52,6 +52,7 @@
   <ItemGroup>
     <Compile Include="CamDevice\CamDevice.cs" />
     <Compile Include="CamDevice\Capture.cs" />
+    <Compile Include="CamDevice\CaptureSession.cs" />
     <Compile Include="CamDevice\SaveImage.cs" />
     <Compile Include="CamDevice\UvcMonitor.cs" />
     <Compile Include="CamDevice\UvcMonitorForm.cs">

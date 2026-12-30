@@ -21,62 +21,63 @@ namespace InnerCodex
         }
 
         // 建立 DirectShow 取像流程。攝影機輸出經 Sample Grabber 轉交程式，最後由 Null Renderer 接收，不另開播放視窗。
-        public void Start()
+        internal void Start(bool configure, Action<string> report)
         {
             if (graph != null) return;
             if (String.IsNullOrEmpty(MonikerId))
                 throw new InvalidOperationException("無法辨識所選攝影機，請重新連接。");
+            graph = (IGraph)Create("E436EBB3-524F-11CE-9F53-0020AF0BA770");
+            builder = (IBuilder)Create("BF87B6E1-8C27-11D0-B3F0-00AA003761C5");
+            builder.SetFiltergraph(graph);
+            report("BindToMoniker");
+            source = Marshal.BindToMoniker(MonikerId);
+            grabber = (IGrabber)Create("C1F400A0-3F08-11D3-9F0B-006008039E37");
+            sink = Create("C1F400A4-3F08-11D3-9F0B-006008039E37");
+            report("AddFilter");
+            graph.AddFilter((IFilter)source, "Camera");
+            graph.AddFilter((IFilter)grabber, "RGB");
+            graph.AddFilter((IFilter)sink, "Null Renderer");
+
+            Guid video = new Guid("73646976-0000-0010-8000-00AA00389B71");
+            Guid capture = new Guid("FB6C4281-0353-11D1-905F-0000C0CC16BA");
+            if (configure) SelectFormat(capture, video, report);
+            report("設定 RGB24");
+            var format = new MediaType {
+                major = video,
+                subtype = new Guid("E436EB7D-524F-11CE-9F53-0020AF0BA770"),
+                formatType = new Guid("05589F80-C356-11CE-BF01-00AA0055595A")
+            };
+            grabber.SetMediaType(ref format);
+            report("RenderStream");
+            builder.RenderStream(ref capture, ref video, source, (IFilter)grabber, (IFilter)sink);
+            MediaType actual;
+            grabber.GetConnectedMediaType(out actual);
             try
             {
-                graph = (IGraph)Create("E436EBB3-524F-11CE-9F53-0020AF0BA770");
-                builder = (IBuilder)Create("BF87B6E1-8C27-11D0-B3F0-00AA003761C5");
-                builder.SetFiltergraph(graph);
-                source = Marshal.BindToMoniker(MonikerId);
-                grabber = (IGrabber)Create("C1F400A0-3F08-11D3-9F0B-006008039E37");
-                sink = Create("C1F400A4-3F08-11D3-9F0B-006008039E37");
-                graph.AddFilter((IFilter)source, "Camera");
-                graph.AddFilter((IFilter)grabber, "RGB");
-                graph.AddFilter((IFilter)sink, "Null Renderer");
-
-                Guid video = new Guid("73646976-0000-0010-8000-00AA00389B71");
-                Guid capture = new Guid("FB6C4281-0353-11D1-905F-0000C0CC16BA");
-                var format = new MediaType {
-                    major = video,
-                    subtype = new Guid("E436EB7D-524F-11CE-9F53-0020AF0BA770"),
-                    formatType = new Guid("05589F80-C356-11CE-BF01-00AA0055595A")
-                };
-                grabber.SetMediaType(ref format);
-                builder.RenderStream(ref capture, ref video, source, (IFilter)grabber, (IFilter)sink);
-                MediaType actual;
-                grabber.GetConnectedMediaType(out actual);
-                try
-                {
-                    // VIDEOINFOHEADER 的 BITMAPINFOHEADER 從位元組 48 開始。
-                    if (actual.formatType != format.formatType || actual.size < 88 ||
-                        actual.data == IntPtr.Zero || Marshal.ReadInt16(actual.data, 62) != 24)
-                        throw new InvalidOperationException("攝影機未提供可用的 RGB24 畫面。");
-                    receiver = new FrameReceiver(Marshal.ReadInt32(actual.data, 52),
-                                                 Marshal.ReadInt32(actual.data, 56));
-                }
-                finally
-                {
-                    Marshal.FreeCoTaskMem(actual.data);
-                    if (actual.unknown != IntPtr.Zero) Marshal.Release(actual.unknown);
-                }
-                // 模式 1 使用 BufferCB 接收像素緩衝區，模式 0 才會呼叫 SampleCB。
-                grabber.SetCallback(receiver, 1);
-                ((IControl)graph).Run();
+                // VIDEOINFOHEADER 的 BITMAPINFOHEADER 從位元組 48 開始。
+                if (actual.formatType != format.formatType || actual.size < 88 ||
+                    actual.data == IntPtr.Zero || Marshal.ReadInt16(actual.data, 62) != 24)
+                    throw new InvalidOperationException("攝影機未提供可用的 RGB24 畫面。");
+                receiver = new FrameReceiver(Marshal.ReadInt32(actual.data, 52),
+                                             Marshal.ReadInt32(actual.data, 56));
             }
-            catch
+            finally
             {
-                Stop();
-                throw;
+                Marshal.FreeCoTaskMem(actual.data);
+                if (actual.unknown != IntPtr.Zero) Marshal.Release(actual.unknown);
             }
+            // 模式 1 使用 BufferCB 接收像素緩衝區，模式 0 才會呼叫 SampleCB。
+            grabber.SetCallback(receiver, 1);
+            report("Run");
+            ((IControl)graph).Run();
         }
+
+        internal bool HasFrame { get { return receiver != null && receiver.HasFrame; } }
 
         public Bitmap TakeFrame()
         {
-            return receiver == null ? null : receiver.TakeFrame();
+            var current = receiver;
+            return current == null ? null : current.TakeFrame();
         }
 
         // 先停止串流並解除回呼，再逐一釋放 COM 介面，讓下次取像可以重新開啟裝置。
@@ -113,7 +114,8 @@ namespace InnerCodex
             private readonly int width, height, stride;
             private readonly bool bottomUp;
             private readonly byte[] pixels;
-            private bool ready;
+            private volatile bool ready;
+            internal bool HasFrame { get { return ready; } }
 
             public FrameReceiver(int w, int h)
             {
@@ -195,7 +197,7 @@ namespace InnerCodex
             void SetFiltergraph(IGraph graph);
             void GetFiltergraph();
             void SetOutputFileName();
-            void FindInterface();
+            void FindInterface(ref Guid category, ref Guid type, IFilter filter, ref Guid iid, out IStreamConfig config);
             void RenderStream(ref Guid category, ref Guid type, [MarshalAs(UnmanagedType.IUnknown)] object source,
                               IFilter intermediate, IFilter renderer);
         }
